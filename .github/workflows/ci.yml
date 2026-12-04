@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_call:
+    inputs:
+      release-smoke:
+        description: Also start the minified release build on the emulator
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,24 +53,48 @@ jobs:
         with:
           submodules: recursive
       - uses: ./.github/actions/android-setup
-      - name: Build x86_64 debug and release APKs
+      - name: Build the x86_64 APKs
         working-directory: android/ics-openvpn
-        run: ./gradlew --no-daemon -q :main:assembleDebug :main:assembleRelease -Pawsvpn.abis=x86_64 -Dorg.gradle.jvmargs=-Xmx4g
+        run: |
+          TASKS=":main:assembleDebug"
+          if [ "${{ inputs.release-smoke }}" = true ]; then TASKS="$TASKS :main:assembleRelease"; fi
+          ./gradlew --no-daemon -q $TASKS -Pawsvpn.abis=x86_64 -Dorg.gradle.jvmargs=-Xmx4g
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Restore the emulator image
+        id: avd
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-api34-x86_64-google_apis
+      - name: Create the emulator snapshot
+        if: steps.avd.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Generated the emulator snapshot"
       - name: Start-up test on an Android 14 emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
           arch: x86_64
           target: google_apis
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           disable-animations: true
           script: |
             android/tools/smoke-emulator.sh debug android/ics-openvpn/main/build/outputs/apk/debug/main-debug.apk
-            android/tools/smoke-emulator.sh release android/ics-openvpn/main/build/outputs/apk/release/main-release.apk
+            [ "${{ inputs.release-smoke }}" != true ] || android/tools/smoke-emulator.sh release android/ics-openvpn/main/build/outputs/apk/release/main-release.apk
       - name: Summary
         if: always()
         run: |
@@ -73,5 +102,5 @@ jobs:
             echo "### Emulator smoke test"
             echo
             echo "- Debug build: profile import and read-back"
-            echo "- Release build (R8): start without a crash"
+            if [ "${{ inputs.release-smoke }}" = true ]; then echo "- Release build (R8): start without a crash"; fi
           } >> "$GITHUB_STEP_SUMMARY"

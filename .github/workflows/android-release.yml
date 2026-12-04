@@ -43,6 +43,7 @@ jobs:
           if git ls-remote --exit-code --tags origin "refs/tags/android-v$VERSION" >/dev/null 2>&1 && [ "$EVENT" = workflow_dispatch ]; then
             echo "The tag android-v$VERSION already exists."; exit 1
           fi
+          android/tools/release-notes.sh "$VERSION" >/dev/null || exit 1
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "### Release $VERSION" >> "$GITHUB_STEP_SUMMARY"
 
@@ -50,6 +51,8 @@ jobs:
     name: Tests
     needs: verify
     uses: ./.github/workflows/ci.yml
+    with:
+      release-smoke: true
 
   build:
     name: Build and sign
@@ -87,7 +90,8 @@ jobs:
       - name: Write the version file
         run: |
           URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/android-v${VERSION}/aws-vpn-client.apk"
-          android/tools/make-update-file.sh "$VERSION" "$URL" "Version $VERSION" > android/dist/version.json
+          android/tools/release-notes.sh "$VERSION" > android/dist/notes.md
+          android/tools/make-update-file.sh "$VERSION" "$URL" "$(cat android/dist/notes.md)" > android/dist/version.json
       - name: Keep the files for publishing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -95,6 +99,7 @@ jobs:
           path: |
             android/dist/aws-vpn-client.apk
             android/dist/version.json
+            android/dist/notes.md
           if-no-files-found: error
           retention-days: 7
       - name: Summary
@@ -121,11 +126,10 @@ jobs:
           path: files
       - name: Create the GitHub release
         run: |
-          cat > notes.md <<EOF
-          Android app ${VERSION}.
-
-          Source code: https://github.com/${GITHUB_REPOSITORY}/tree/android-v${VERSION} (GPL-2.0).
-          EOF
+          {
+            cat files/notes.md
+            printf '\nSource code: https://github.com/%s/tree/android-v%s (GPL-2.0).\n' "$GITHUB_REPOSITORY" "$VERSION"
+          } > notes.md
           gh release create "android-v${VERSION}" files/aws-vpn-client.apk files/version.json \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Android ${VERSION}" --notes-file notes.md

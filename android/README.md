@@ -19,7 +19,7 @@ Up to five profiles can be saved.
 | `patches/aws-2.8.patch` | Patch for the OpenVPN core (larger buffers for the sign-in answer) |
 | `update.properties` | Address of the version file and check period in hours |
 | `tools/` | Build, check and test scripts |
-| `docs/` | `ARCHITECTURE.md`, `UPSTREAM.md`, `RELEASE.md`, `RUNBOOK_AWS_CHANGE.md` |
+| `docs/` | `ARCHITECTURE.md`, `DECISIONS.md`, `UPSTREAM.md`, `RELEASE.md`, `RUNBOOK_AWS_CHANGE.md` |
 | `SECURITY.md` | Data handling and permissions |
 
 ## Build
