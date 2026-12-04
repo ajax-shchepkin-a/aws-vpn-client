@@ -1,0 +1,21 @@
+name: Android setup
+description: JDK 17, Android SDK parts, Gradle cache and the AWS patch for the OpenVPN core
+
+runs:
+  using: composite
+  steps:
+    - name: Set up JDK 17
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: 17
+        cache: gradle
+    - name: Install Android SDK parts
+      shell: bash
+      run: |
+        SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+        yes | "$SDKM" --licenses >/dev/null || true
+        "$SDKM" "platforms;android-37.0" "build-tools;37.0.0" "ndk;30.0.14904198" "cmake;3.22.1" >/dev/null
+    - name: Apply the AWS patch to the OpenVPN core
+      shell: bash
+      run: android/tools/apply-aws-patch.sh

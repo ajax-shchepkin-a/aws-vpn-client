@@ -1,0 +1,129 @@
+name: Android release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release; must equal versionName in main/build.gradle.kts (for example 1.2.0)
+        required: true
+  push:
+    tags: ['android-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify the version and the branch
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: v
+        name: Check the version and that the commit is on main
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            [ "$REF_NAME" = main ] || { echo "Run this workflow from the main branch."; exit 1; }
+            VERSION="$INPUT_VERSION"
+          else
+            VERSION="${REF_NAME#android-v}"
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "The tagged commit is not on main."; exit 1; }
+          fi
+          FOUND="$(sed -nE 's/^ *versionName = "([^"]+)".*/\1/p' android/ics-openvpn/main/build.gradle.kts | head -1)"
+          [ "$VERSION" = "$FOUND" ] || { echo "Version $VERSION does not match versionName $FOUND."; exit 1; }
+          if git ls-remote --exit-code --tags origin "refs/tags/android-v$VERSION" >/dev/null 2>&1 && [ "$EVENT" = workflow_dispatch ]; then
+            echo "The tag android-v$VERSION already exists."; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "### Release $VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+  tests:
+    name: Tests
+    needs: verify
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build and sign
+    needs: [verify, tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: release
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/android-setup
+      - name: Restore the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          echo "::add-mask::$KEYSTORE_PASSWORD"
+          mkdir -p "$RUNNER_TEMP/sign"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/sign/release.keystore"
+          {
+            echo "keystoreFile=$RUNNER_TEMP/sign/release.keystore"
+            echo "keystorePassword=$KEYSTORE_PASSWORD"
+            echo "keystoreAliasPassword=$KEYSTORE_PASSWORD"
+            echo "keystoreAlias=$KEY_ALIAS"
+          } > "$RUNNER_TEMP/sign/signing.properties"
+          echo "AWSVPN_SIGNING=$RUNNER_TEMP/sign/signing.properties" >> "$GITHUB_ENV"
+      - name: Build the signed APK
+        run: android/tools/build-release.sh
+      - name: Write the version file
+        run: |
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/android-v${VERSION}/aws-vpn-client.apk"
+          android/tools/make-update-file.sh "$VERSION" "$URL" "Version $VERSION" > android/dist/version.json
+      - name: Keep the files for publishing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: |
+            android/dist/aws-vpn-client.apk
+            android/dist/version.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Summary
+        run: |
+          {
+            echo "- APK size: $(du -h android/dist/aws-vpn-client.apk | cut -f1)"
+            echo "- Signed with the release key; signature verified"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish the release
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: files
+      - name: Create the GitHub release
+        run: |
+          cat > notes.md <<EOF
+          Android app ${VERSION}.
+
+          Source code: https://github.com/${GITHUB_REPOSITORY}/tree/android-v${VERSION} (GPL-2.0).
+          EOF
+          gh release create "android-v${VERSION}" files/aws-vpn-client.apk files/version.json \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Android ${VERSION}" --notes-file notes.md

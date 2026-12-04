@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Unit tests and checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/android-setup
+      - name: Unit tests, debug build, manifest and text checks
+        run: android/tools/ci-check.sh
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Unit tests and checks"
+            echo
+            TESTS=$(cat android/ics-openvpn/*/build/test-results/*/*.xml 2>/dev/null | grep -c '<testcase ' || true)
+            FAILS=$(cat android/ics-openvpn/*/build/test-results/*/*.xml 2>/dev/null | grep -c '<failure' || true)
+            echo "- Unit tests run: ${TESTS}, failed: ${FAILS}"
+            echo "- Version in the sources: $(sed -nE 's/^ *versionName = "([^"]+)".*/\1/p' android/ics-openvpn/main/build.gradle.kts | head -1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  smoke:
+    name: Emulator smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/android-setup
+      - name: Build x86_64 debug and release APKs
+        working-directory: android/ics-openvpn
+        run: ./gradlew --no-daemon -q :main:assembleDebug :main:assembleRelease -Pawsvpn.abis=x86_64 -Dorg.gradle.jvmargs=-Xmx4g
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start-up test on an Android 14 emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            android/tools/smoke-emulator.sh debug android/ics-openvpn/main/build/outputs/apk/debug/main-debug.apk
+            android/tools/smoke-emulator.sh release android/ics-openvpn/main/build/outputs/apk/release/main-release.apk
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Emulator smoke test"
+            echo
+            echo "- Debug build: profile import and read-back"
+            echo "- Release build (R8): start without a crash"
+          } >> "$GITHUB_STEP_SUMMARY"

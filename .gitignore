@@ -1,0 +1,5 @@
+.DS_Store
+*.hprof
+*.keystore
+*.jks
+signing.properties

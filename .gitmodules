@@ -1,0 +1,4 @@
+[submodule "android/ics-openvpn"]
+	path = android/ics-openvpn
+	url = https://github.com/ajax-shchepkin-a/ics-openvpn.git
+	branch = aws-vpn
