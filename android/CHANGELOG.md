@@ -3,6 +3,9 @@
 Each release needs a section `## <version>` with short notes for users. The notes are shown in the
 update message of the app and on the GitHub release page.
 
+## 1.0.2
+- The message about the latest version reads more clearly.
+
 ## 1.0.1
 - The update check tells apart a missing version file and a missing internet connection.
 - The build number is shown next to the version.
