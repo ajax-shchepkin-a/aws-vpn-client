@@ -3,6 +3,10 @@
 Each release needs a section `## <version>` with short notes for users. The notes are shown in the
 update message of the app and on the GitHub release page.
 
+## 1.0.4
+- After a sign-in that is not completed in time, the screen shows Not connected instead of waiting for ever.
+- A notification "Sign-in required" starts the connection again with one tap.
+
 ## 1.0.3
 - The first imported profile is kept after the app is restarted.
 
