@@ -4,8 +4,8 @@ Releases are built and published by GitHub Actions (`.github/workflows/android-r
 `main` branch only.
 
 ## Publishing a version
-1. Set `versionName` and `versionCode` in `ics-openvpn/main/build.gradle.kts`, merge the change into `main`
-   through a pull request.
+1. Set `versionName` in `ics-openvpn/main/build.gradle.kts` (`versionCode` is the number of commits of this repository)
+   and merge the change into `main` through a pull request.
 2. Run the workflow "Android release" (Actions > Android release > Run workflow) and enter the version, or push
    the tag `android-v<versionName>` on a commit of `main`.
 3. The workflow checks that the commit is on `main` and that the version matches `versionName`, runs the
