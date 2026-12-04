@@ -29,8 +29,13 @@ jobs:
         with:
           submodules: recursive
       - uses: ./.github/actions/android-setup
-      - name: Unit tests, debug build, manifest and text checks
+      - name: Unit tests, manifest and text checks
+        env:
+          AWSVPN_SKIP_DEBUG_BUILD: 1
         run: android/tools/ci-check.sh
+      - name: Native build cache statistics
+        if: always()
+        run: ccache -s || true
       - name: Summary
         if: always()
         run: |
@@ -58,12 +63,15 @@ jobs:
         run: |
           TASKS=":main:assembleDebug"
           if [ "${{ inputs.release-smoke }}" = true ]; then TASKS="$TASKS :main:assembleRelease"; fi
-          ./gradlew --no-daemon -q $TASKS -Pawsvpn.abis=x86_64 -Dorg.gradle.jvmargs=-Xmx4g
+          ./gradlew --no-daemon --build-cache -q $TASKS -Pawsvpn.abis=x86_64 -Dorg.gradle.jvmargs=-Xmx4g
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Native build cache statistics
+        if: always()
+        run: ccache -s || true
       - name: Restore the emulator image
         id: avd
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
