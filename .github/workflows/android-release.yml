@@ -51,8 +51,6 @@ jobs:
     name: Tests
     needs: verify
     uses: ./.github/workflows/ci.yml
-    with:
-      release-smoke: true
 
   build:
     name: Build and sign

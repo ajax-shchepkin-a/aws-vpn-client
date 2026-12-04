@@ -13,13 +13,10 @@ bad() { printf 'FAIL: %s\n' "$*"; FAILED=1; }
 cd "$DIR/ics-openvpn" || exit 1
 
 step "unit tests"
-./gradlew --no-daemon --build-cache -q :aws-sso:test :updates:test :main:testDebugUnitTest >/dev/null 2>&1 || bad "unit tests"
+./gradlew --no-daemon -q :aws-sso:test :updates:test :main:testDebugUnitTest >/dev/null 2>&1 || bad "unit tests"
 
 step "debug build"
-# The pipeline builds the app in the emulator job; set AWSVPN_SKIP_DEBUG_BUILD there to build it once.
-if [ -z "${AWSVPN_SKIP_DEBUG_BUILD:-}" ]; then
-  ./gradlew --no-daemon --build-cache -q :main:assembleDebug -Pandroid.injected.build.abi=arm64-v8a >/dev/null 2>&1 || bad "build"
-fi
+./gradlew --no-daemon -q :main:assembleDebug -Pandroid.injected.build.abi=arm64-v8a >/dev/null 2>&1 || bad "build"
 
 step "exported components"
 EXPORTED=$(grep -c 'android:exported="true"' main/src/main/AndroidManifest.xml)
