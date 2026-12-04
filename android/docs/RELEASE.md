@@ -5,13 +5,15 @@ Releases are built and published by GitHub Actions (`.github/workflows/android-r
 
 ## Publishing a version
 1. Set `versionName` in `ics-openvpn/main/build.gradle.kts` (`versionCode` is the number of commits of this repository)
-   and merge the change into `main` through a pull request.
+   and add a section `## <versionName>` with notes for users to `CHANGELOG.md`; merge the change into `main` through
+   a pull request. The workflow stops when the section is missing.
 2. Run the workflow "Android release" (Actions > Android release > Run workflow) and enter the version, or push
    the tag `android-v<versionName>` on a commit of `main`.
 3. The workflow checks that the commit is on `main` and that the version matches `versionName`, runs the
    unit tests, the emulator smoke test and the build, then waits for the approval of the Environment `release`.
 4. After the approval it signs the APK, verifies the signature and creates the GitHub Release with
-   `aws-vpn-client.apk` and `version.json`. The release is marked as the latest one.
+   `aws-vpn-client.apk` and `version.json`. The notes from `CHANGELOG.md` are the text of the release and the
+   notes in the update message of the app. The release is marked as the latest one.
 
 The app reads `https://github.com/<owner>/aws-vpn-client/releases/latest/download/version.json`. This address and
 the check period are in `update.properties` (`manifest_url`, `check_interval_hours`) and are read at build time.
