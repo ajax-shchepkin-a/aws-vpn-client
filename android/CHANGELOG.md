@@ -3,6 +3,9 @@
 Each release needs a section `## <version>` with short notes for users. The notes are shown in the
 update message of the app and on the GitHub release page.
 
+## 1.0.3
+- The first imported profile is kept after the app is restarted.
+
 ## 1.0.2
 - The message about the latest version reads more clearly.
 
